@@ -1,0 +1,63 @@
+name: Release
+
+# Sandbox for the rotp release gate.
+#
+# Pushing a tag that matches v*.*.* starts this workflow. It goes green only
+# when the tag is an annotated tag signed by the public key hard-coded in
+# ALLOWED_SIGNERS below. Everything else fails closed before the "release"
+# step: unsigned tags, lightweight tags, and tags signed by another key.
+#
+#   1. git tag -s v0.1.0 -m "v0.1.0"
+#   2. git push origin v0.1.0
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a vMAJOR.MINOR.PATCH tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' is not a vMAJOR.MINOR.PATCH release tag"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tag is signed by an allowed key
+        env:
+          TAG: ${{ github.ref_name }}
+          ALLOWED_SIGNERS: |
+            gh-lockdown@example.invalid ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBwb1A7uhP1lgNxO7wyN0cHaC+5Spk6Khqn2Rfp9BDan gh-lockdown sandbox signing key
+        run: |
+          set -euo pipefail
+
+          # Must be an annotated tag object; a lightweight tag cannot be signed.
+          test "$(git cat-file -t "refs/tags/$TAG")" = "tag"
+
+          umask 077
+          printf '%s\n' "$ALLOWED_SIGNERS" > "$RUNNER_TEMP/allowed_signers"
+
+          git -c gpg.format=ssh \
+              -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" \
+              verify-tag "$TAG"
+
+      - name: Fake release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "Tag $TAG is signed by an allowed key."
+          echo "Pretending to build and publish the release for $TAG."
