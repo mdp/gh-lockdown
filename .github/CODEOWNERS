@@ -1,0 +1,4 @@
+# Changes to the release gate and CI must be approved by the owner.
+# Used by the "Require review from Code Owners" rule.
+/.github/workflows/ @mdp
+/.github/CODEOWNERS  @mdp
